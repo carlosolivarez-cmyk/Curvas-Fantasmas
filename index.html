@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Graficador de polinomios complejos</title>
+<style>
+:root{--bg:#f7f6f2;--fg:#1f2430;--mut:#6a7080;--card:#fff;--bd:#d9d7cf;--re:#2f6fed;--im:#e8590c;--ax:#9aa0ac;--acc:#2f6fed;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161c;--fg:#e8e9ee;--mut:#9aa0b0;--card:#1d2028;--bd:#343844;--re:#6c9bff;--im:#ff9a52;--ax:#5a6070;--acc:#6c9bff}}
+:root[data-theme="dark"]{--bg:#14161c;--fg:#e8e9ee;--mut:#9aa0b0;--card:#1d2028;--bd:#343844;--re:#6c9bff;--im:#ff9a52;--ax:#5a6070;--acc:#6c9bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0 0 4px}
+p.sub{margin:0 0 14px;color:var(--mut);font-size:.92rem}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-size:.9rem;color:var(--mut)}
+input[type=text],input[type=number]{background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font:inherit}
+input[type=text]{flex:1;min-width:180px;font-family:ui-monospace,Menlo,Consolas,monospace}
+input[type=number]{width:84px}
+button{background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;font:inherit;font-size:.88rem;cursor:pointer}
+button:hover{border-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#err{color:#d6336c;font-size:.88rem;min-height:1.3em;margin-top:6px}
+#wrap{position:relative;width:100%;height:min(66vh,560px);border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:var(--card);touch-action:none}
+canvas{width:100%;height:100%;display:block;cursor:grab}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:.88rem;margin-top:8px}
+.sw{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+#roots{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;color:var(--mut);margin-top:8px;overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Graficador 3D de polinomios complejos</h1>
+<p class="sub">La base es el plano de x = a + bi. Cada curva corresponde a un ángulo θ: son los puntos donde p(x) tiene argumento θ (o θ + 180°), a altura igual al módulo con signo |p(x)|. Con θ = 0° es Im p = 0 a altura Re p, y con θ = 90° es Re p = 0 a altura Im p. Mueve el control de ángulo para ver la curva verde, o activa la superficie para ver juntas todas las curvas de 0 a π.</p>
+
+<div class="panel">
+  <div class="row">
+    <label for="f">p(x) =</label>
+    <input type="text" id="f" value="x^2 + 2x + 3" autocomplete="off" spellcheck="false" aria-label="Polinomio">
+    <button id="go">Graficar</button>
+  </div>
+  <div id="err"></div>
+  <div class="chips" id="chips"></div>
+  <div class="row" style="margin-top:10px">
+    <label title="Las partes de las curvas que pasan de esta altura (arriba o abajo) no se dibujan">Límite vertical ± <input type="number" id="zmax" value="5" min="0.5" step="1"></label>
+    <button id="reset">Restablecer vista</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label><input type="checkbox" id="showBlue" checked> Mostrar Re p(x) = 0 (azul)</label>
+    <label><input type="checkbox" id="showOrg" checked> Mostrar Im p(x) = 0 (naranja claro)</label>
+    <label><input type="checkbox" id="showAng"> Mostrar curva del ángulo θ (verde)</label>
+    <label><input type="checkbox" id="surf"> Mostrar superficie (θ de 0 a π)</label>
+  </div>
+  <div class="row" id="angrow" style="margin-top:10px;visibility:hidden">
+    <label id="angbox" style="flex:1;min-width:220px;display:flex;gap:8px;align-items:center">Ángulo <input type="range" id="ang" min="0" max="180" step="1" value="45" style="flex:1"></label>
+    <span id="angv" style="font-size:.9rem;min-width:150px"></span>
+  </div>
+  
+</div>
+
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div class="row" style="margin-top:10px">
+  <label style="flex:1;display:flex;gap:10px;align-items:center">Zoom <input type="range" id="rng" min="0.4" max="8" step="0.05" value="1.6" style="flex:1;height:32px"></label>
+</div>
+<div class="leg" style="margin-top:10px"><span style="color:var(--mut)">Arrastra con un dedo para girar y pellizca con dos dedos para acercar o alejar (también sirve la barra o la rueda del mouse). Círculos: raíces.</span></div>
+<div id="roots"></div>
+<p class="sub" style="margin-top:12px">Escribe polinomios con x, números, i, +, −, *, ^ y paréntesis. Ejemplos: x^2+1, (x-1)(x+2i), 2x^3-ix+4.</p>
+</main>
+
+<script>
+(function(){
+// ---------- Aritmética compleja y polinomios (coeficientes ascendentes) ----------
+const cmul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
+const cdiv=(a,b)=>{const d=b[0]*b[0]+b[1]*b[1];return [(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d]};
+function padd(p,q,s){const n=Math.max(p.length,q.length),r=[];for(let k=0;k<n;k++){const a=p[k]||[0,0],b=q[k]||[0,0];r.push([a[0]+s*b[0],a[1]+s*b[1]])}return r}
+function pmul(p,q){const r=Array.from({length:p.length+q.length-1},()=>[0,0]);p.forEach((a,i)=>q.forEach((b,j)=>{const m=cmul(a,b);r[i+j][0]+=m[0];r[i+j][1]+=m[1]}));return r}
+function ppow(p,n){let r=[[1,0]];for(let k=0;k<n;k++)r=pmul(r,p);return r}
+
+function parse(src){
+  let s=src.replace(/\s+/g,'').replace(/−/g,'-').replace(/×|·/g,'*').replace(/\*\*/g,'^').replace(/[xXzZ]/g,'z').replace(/I/g,'i');
+  const toks=s.match(/\d+\.?\d*|\.\d+|[zi+\-*^()]/g);
+  if(!toks||toks.join('')!==s) throw new Error('Hay símbolos que no entiendo. Usa x, números, i, + - * ^ y paréntesis.');
+  const t=[];
+  toks.forEach((x,k)=>{ if(k>0){const a=toks[k-1];if(/^(\d|\.|z$|i$|\))/.test(a)&&/^(\d|\.|z$|i$|\()/.test(x))t.push('*')} t.push(x)});
+  let pos=0;const peek=()=>t[pos],next=()=>t[pos++];
+  function expr(){let v=term();while(peek()==='+'||peek()==='-'){const o=next(),w=term();v=padd(v,w,o==='+'?1:-1)}return v}
+  function term(){let v=unary();while(peek()==='*'){next();v=pmul(v,unary())}return v}
+  function unary(){if(peek()==='-'){next();return padd([[0,0]],unary(),-1)}if(peek()==='+'){next();return unary()}return power()}
+  function power(){let b=atom();if(peek()==='^'){next();const e=next();if(!e||!/^\d+$/.test(e))throw new Error('El exponente debe ser un entero no negativo.');if(+e>40)throw new Error('Exponente demasiado grande (máx. 40).');b=ppow(b,+e)}return b}
+  function atom(){const x=next();if(x===undefined)throw new Error('La expresión está incompleta.');
+    if(x==='z')return [[0,0],[1,0]];if(x==='i')return [[0,1]];
+    if(x==='('){const v=expr();if(next()!==')')throw new Error('Falta cerrar un paréntesis.');return v}
+    if(/^[\d.]/.test(x))return [[parseFloat(x),0]];
+    throw new Error('No entiendo cerca de «'+x+'».')}
+  const p=expr();if(pos<t.length)throw new Error('Sobra algo al final de la expresión.');
+  while(p.length>1&&Math.hypot(p[p.length-1][0],p[p.length-1][1])<1e-12)p.pop();
+  return p;
+}
+function roots(p){
+  const n=p.length-1;if(n<1)return [];
+  const lead=p[n],c=p.map(a=>cdiv(a,lead));
+  let z=Array.from({length:n},(_,k)=>{let r=[1,0];for(let j=0;j<k;j++)r=cmul(r,[0.4,0.9]);return r});
+  for(let it=0;it<300;it++){let d=0;
+    z=z.map((zk,k)=>{let v=[1,0];for(let j=n-1;j>=0;j--){v=cmul(v,zk);v=[v[0]+c[j][0],v[1]+c[j][1]]}
+      let q=[1,0];z.forEach((zj,j)=>{if(j!==k)q=cmul(q,[zk[0]-zj[0],zk[1]-zj[1]])});
+      const dz=cdiv(v,q);d=Math.max(d,Math.hypot(dz[0],dz[1]));return [zk[0]-dz[0],zk[1]-dz[1]]});
+    if(d<1e-13)break}
+  return z.filter(r=>isFinite(r[0])&&isFinite(r[1]));
+}
+
+// ---------- Estado y dibujo 3D ----------
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),wrap=document.getElementById('wrap');
+let poly=[[-1,0],[0,0],[0,0],[1,0]],rts=[],curves=[{deg:0,col:'--im'},{deg:90,col:'--re'}];
+let rot={az:-0.7,el:0.5},zf=1,W=0,H=0,dpr=1;const N=150;
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function resize(){dpr=window.devicePixelRatio||1;const r=wrap.getBoundingClientRect();W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);draw()}
+function evalP(x,y){let re=0,im=0;for(let k=poly.length-1;k>=0;k--){const a=re*x-im*y+poly[k][0],b=re*y+im*x+poly[k][1];re=a;im=b}return [re,im]}
+function trace(F,Hh,lv,R,Z){
+  const out=[],n=N+1,P=(i,j)=>-R+2*R*i/N;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const k=j*n+i,ids=[k,k+1,k+n+1,k+n],cs=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]],f=ids.map(q=>F[q]-lv);
+    if(!f.every(isFinite))continue;
+    const pts=[];
+    for(let e=0;e<4;e++){const e2=(e+1)%4;if((f[e]<0)!==(f[e2]<0)){const t=f[e]/(f[e]-f[e2]),h=Hh[ids[e]]+t*(Hh[ids[e2]]-Hh[ids[e]]);
+      pts.push([P(cs[e][0]+t*(cs[e2][0]-cs[e][0])),P(cs[e][1]+t*(cs[e2][1]-cs[e][1])),h])}}
+    if(pts.length===2)out.push(pts);else if(pts.length===4){out.push([pts[0],pts[3]],[pts[1],pts[2]])}
+  }
+  return out.filter(s=>Math.abs(s[0][2])<=Z&&Math.abs(s[1][2])<=Z);
+}
+let G=null;const live={deg:45,col:'#37b24d',segs:[]};
+const getR=()=>4/(+$('rng').value||2);
+function segsFor(deg){const {U,V,R,Z}=G,n=N+1,t=deg*Math.PI/180,co=Math.cos(t),si=Math.sin(t),F=new Float64Array(n*n),Hh=new Float64Array(n*n);
+  for(let q=0;q<n*n;q++){F[q]=V[q]*co-U[q]*si;Hh[q]=U[q]*co+V[q]*si}
+  return trace(F,Hh,0,R,Z)}
+let surf=[];
+function build(){
+  const R=getR(),Z=Math.max(+$('zmax').value||5,0.1),n=N+1;
+  const U=new Float64Array(n*n),V=new Float64Array(n*n);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=evalP(-R+2*R*i/N,-R+2*R*j/N);U[j*n+i]=v[0];V[j*n+i]=v[1]}
+  G={U,V,R,Z};curves.forEach(c=>{c.segs=segsFor(c.deg)});live.segs=segsFor(live.deg);
+  surf=[];if($('surf').checked)for(let d=0;d<=180;d+=2)surf.push({d,segs:segsFor(d)});
+  draw();
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const R=getR(),Z=Math.max(+$('zmax').value||5,0.1);
+  const ca=Math.cos(rot.az),sa=Math.sin(rot.az),ce=Math.cos(rot.el),se=Math.sin(rot.el),sc=Math.min(W,H)*0.36*zf;
+  const pr=(x,y,h)=>{const X=x/R,Y=y/R,Q=h/Z,x1=X*ca-Y*sa,y1=X*sa+Y*ca;return [W/2+sc*x1,H/2+sc*0.15-sc*(Q*ce-y1*se)]};
+  const line=(p,q)=>{const a=pr(...p),b=pr(...q);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])};
+  const ax=css('--ax'),mut=css('--mut');ctx.lineWidth=1;ctx.strokeStyle=ax;ctx.globalAlpha=.3;ctx.beginPath();
+  const g=R<=3?1:Math.pow(10,Math.floor(Math.log10(R)));
+  for(let t=-Math.floor(R/g)*g;t<=R+1e-9;t+=g){line([t,-R,0],[t,R,0]);line([-R,t,0],[R,t,0])}
+  ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=1.5;ctx.beginPath();
+  line([-R,0,0],[R,0,0]);line([0,-R,0],[0,R,0]);line([0,0,-Z],[0,0,Z]);ctx.stroke();
+  ctx.fillStyle=mut;ctx.font='12px system-ui,sans-serif';
+  [['Re x',[R,0,0]],['Im x',[0,R,0]],['altura',[0,0,Z]]].forEach(([t,p])=>{const q=pr(...p);ctx.fillText(t,q[0]+4,q[1]-4)});
+  const dr=(segs,col,lw)=>{ctx.strokeStyle=col;ctx.lineWidth=lw||1.8;ctx.beginPath();segs.forEach(s=>line(s[0],s[1]));ctx.stroke()};
+  if($('surf').checked){ctx.globalAlpha=.4;surf.forEach(c=>dr(c.segs,'hsl('+(c.d*2)+',70%,55%)'));ctx.globalAlpha=1}
+  const dk=h=>{const n=parseInt(h.slice(1),16);return 'rgb('+[16,8,0].map(sh=>Math.round(((n>>sh)&255)*0.55)).join(',')+')'};
+  curves.forEach(c=>{const col=c.col[0]==='-'?css(c.col):c.col;
+    if(c.deg===0){const a=[],b=[];(c.segs||[]).forEach(s=>(Math.abs(s[0][1])<1e-9&&Math.abs(s[1][1])<1e-9?b:a).push(s));if($('showOrg').checked)dr(a,col);dr(b,dk(col),3.2)}
+    else if(c.deg!==90||$('showBlue').checked)dr(c.segs||[],col)});
+  if($('showAng').checked)dr(live.segs,live.col);
+  rts.forEach(r=>{if(Math.abs(r[0])>R||Math.abs(r[1])>R)return;const q=pr(r[0],r[1],0);ctx.beginPath();ctx.arc(q[0],q[1],5,0,6.2832);ctx.fillStyle=css('--card');ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=css('--fg');ctx.stroke()});
+  const items=[];
+  if($('showBlue').checked)items.push([css('--re'),'Re p(x) = 0']);
+  if($('showOrg').checked)items.push([css('--im'),'Im p(x) = 0']);
+  items.push([dk(css('--im')),'Im p(x) = 0 con x real']);
+  if($('showAng').checked)items.push([live.col,'Curva del ángulo θ']);
+  ctx.font='12px system-ui,sans-serif';
+  const lgw=Math.max(...items.map(i=>ctx.measureText(i[1]).width))+40,lgh=items.length*18+10;
+  ctx.globalAlpha=.88;ctx.fillStyle=css('--card');ctx.fillRect(8,8,lgw,lgh);ctx.globalAlpha=1;
+  ctx.strokeStyle=css('--bd');ctx.lineWidth=1;ctx.strokeRect(8.5,8.5,lgw,lgh);
+  items.forEach((it,k)=>{const y=22+k*18;ctx.strokeStyle=it[0];ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(16,y);ctx.lineTo(32,y);ctx.stroke();ctx.fillStyle=css('--fg');ctx.fillText(it[1],40,y+4)});
+}
+function fmt(x){const v=Math.abs(x)<1e-9?0:x;return (+v.toFixed(4)).toString()}
+function setPoly(src){
+  try{
+    const p=parse(src);poly=p;$('err').textContent='';rts=roots(p);
+    $('roots').textContent=p.length<2?'Es una constante: no tiene raíces.':'Raíces: '+rts.map(r=>{const a=fmt(r[0]),b=fmt(Math.abs(r[1]));return b==='0'?a:(a==='0'?'':a+(r[1]<0?' − ':' + '))+(r[1]<0&&a==='0'?'−':'')+(b==='1'?'':b)+'i'}).join(',   ');
+    build();
+  }catch(e){$('err').textContent=e.message}
+}
+const ptrs=new Map();let pd=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);pd=0});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;
+  const o=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===1){rot.az+=(e.clientX-o[0])*0.01;rot.el=Math.min(Math.max(rot.el+(e.clientY-o[1])*0.01,-1.5),1.5);draw()}
+  else if(ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)setRng(+$('rng').value*d/pd);pd=d}
+});
+const up=e=>{ptrs.delete(e.pointerId);pd=0};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();setRng(+$('rng').value*Math.exp(-e.deltaY*0.0015))},{passive:false});
+$('surf').addEventListener('change',build);
+$('showBlue').addEventListener('change',draw);
+$('showOrg').addEventListener('change',draw);
+$('showAng').addEventListener('change',()=>{const on=$('showAng').checked;$('angrow').style.visibility=on?'visible':'hidden';draw()});
+['rng','zmax'].forEach(k=>$(k).addEventListener('input',build));
+$('go').addEventListener('click',()=>setPoly($('f').value));
+$('f').addEventListener('keydown',e=>{if(e.key==='Enter')setPoly($('f').value)});
+$('reset').addEventListener('click',()=>{rot={az:-0.7,el:0.5};setRng(1.6)});
+['x^2 + 1','x^3 - 1','x^4 - 1','x^3 - 3x + 1','(x - 1)(x + 2i)','x^5 + x + 1'].forEach(s=>{
+  const b=document.createElement('button');b.textContent=s;b.onclick=()=>{$('f').value=s;setPoly(s)};$('chips').appendChild(b)});
+window.addEventListener('resize',resize);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);
+let pend=false;
+function setRng(v){$('rng').value=Math.min(Math.max(v,0.4),8);if(!pend){pend=true;requestAnimationFrame(()=>{pend=false;build()})}}
+function angUpd(){const d=+$('ang').value;live.deg=d;$('angv').textContent='\u03b8 = '+(+(d/180).toFixed(3))+'\u03c0 rad ('+d+'\u00b0)';if(G){live.segs=segsFor(d);draw()}}
+$('ang').addEventListener('input',angUpd);
+setPoly('x^2 + 2x + 3');angUpd();resize();
+})();
+</script>
+</body>
+</html>
